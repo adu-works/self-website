@@ -21,4 +21,4 @@ export function createNavigation(host,readView,render){
  host.addEventListener('hashchange',()=>{if(route()!==current.route){capture();current={id:next++,route:route(),from:current.id,view:null};entries.set(current.id,current);host.history.replaceState(stamp(),'');draw()}});
  return{go,start:draw,previous(){return entries.get(current.from)?.route||null},back(fallback='home'){if(entries.has(current.from))host.history.back();else go(fallback,{replace:true})}};
 }
-export function routeLabel(route){const root=route?.split('/')[0];return({scene:'火星',home:'主站',projects:'项目列表',articles:'文章列表',project:'项目详情',article:'文章',chat:'对话',about:'关于',contact:'联系',social:'社媒主页',admin:'工作台'})[root]||'上一页'};
+export function routeLabel(route){const root=route?.split('/')[0];return({home:'主站',projects:'项目列表',articles:'文章列表',project:'项目详情',article:'文章',chat:'对话',about:'关于',contact:'联系',social:'社媒主页',admin:'工作台'})[root]||'上一页'};

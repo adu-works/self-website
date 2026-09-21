@@ -1,6 +1,6 @@
 # 学习与协作
 
-每次交付的真实过程都在 [logs/](logs/)，最新是 [037：项目功能叙事](logs/037-product-feature-story.md)。旧日志中的旧目录链接指向 Git 历史，仅用于理解当时的工作，不是当前要求。
+每次交付的真实过程都在 [logs/](logs/)，最新是 [040：发布批次与网页 Agent 防护](logs/040-release-and-agent-boundaries.md)。旧日志中的旧目录链接指向 Git 历史，仅用于理解当时的工作，不是当前要求。
 
 ## 以后怎样与 AI 一起维护
 
