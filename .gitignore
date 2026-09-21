@@ -5,3 +5,10 @@ node_modules/
 .sites-runtime/
 *.tar.gz
 *.tgz
+.next/
+out/
+.local/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
