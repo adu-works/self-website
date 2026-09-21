@@ -1,6 +1,6 @@
 # 黄凌波 · 文字、作品与独立实践
 
-原型 v2.7.1 已按“个人影响力 + 售卖入口”重新设计，待评审；文档 v3.6 同步调整，正式开发未开始。
+以原型 v2.7.1 和文档 v3.6 开始正式开发。当前 F00a 本地工程基础待评审；内容页面、登录和 AI 尚未实现。
 
 只需要从下面四个入口看文档：
 
@@ -13,7 +13,23 @@
 
 原型只有 `prototype/` 一份。默认直接进入主站；火星已退出主站展示与首版范围，旧实验文件与入口已删除。文章、商品、AI 和订单为示例，不收集真实 Key 或付款资料。历史版本和旧方案在 Git 历史中，不保留重复目录。
 
-## 本地预览
+## 正式应用开发与检查
+
+本机已验证 Node 24.14.0、pnpm 11.16.0、PostgreSQL 14.18（`initdb`、`pg_ctl` 在 PATH）。首次运行：
+
+```sh
+pnpm install --frozen-lockfile
+pnpm db:local
+pnpm db:migrate
+pnpm db:check
+pnpm dev
+```
+
+打开 http://127.0.0.1:3000/ 。当前是明确标记的工程启动页，最终内容界面按原型在 F04 实现。`db:local` 仅使用项目 `.local/` 数据和 55439 端口，自动生成被 Git 忽略的本地凭据，不修改系统数据库服务。`pnpm db:stop` 停止数据库并保留数据。
+
+检查：`pnpm check`、`pnpm test:integration`、`pnpm build`。生产预览运行 `pnpm start` 后，另一个终端执行 `pnpm test:smoke`。详细范围与验证见 [F00a 评审稿](docs/reviews/F00a.md)。云端部署试点尚未执行。
+
+## 原型本地预览
 
 在项目根目录运行：
 
