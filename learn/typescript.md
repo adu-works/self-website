@@ -668,3 +668,169 @@ Buffer 装的是字节；十六进制字符串每两个字符编码一个字节�
 </details>
 
 本节验证（2026-09-22）：7 个完整示例均实际执行，输出与注释一致，并通过 strict 类型检查。项目片段和练习中的错误写法不计入成功例子。
+
+## 18. F01b 新语法：HTTP、流与 React 状态
+
+配合 [F01b 教材](F01b.md)。先在小例子中理解，再读请求处理和表单代码；浏览器 JSX 片段不能当作 Node 脚本运行。
+
+### 18.1 自定义 Error 类与 `instanceof`
+
+```ts
+class RequestError extends Error {
+  constructor(public readonly status: number, public readonly code: string) {
+    super(code);
+  }
+}
+const error = new RequestError(413, "TOO_LARGE");
+console.log(error instanceof Error, error.status, error.message); // true 413 TOO_LARGE
+```
+
+class 定义对象的构造方式；extends Error 表示继承 Error；constructor 是 new 时调用的构造函数；super(code) 调用父类构造函数，设置 message。
+
+参数前的 `public readonly` 是 TS 参数属性简写：同时声明并赋值这个对象属性，公开可读、类型检查时不可重新赋值。它不在运行时冻结对象。`instanceof` 在运行时检查对象是否来自对应构造链；本项目用它区分受控错误和不应回显的原始错误。
+
+### 18.2 `as const` 与只读元组
+
+```ts
+const entries = [["session", true], ["csrf", false]] as const;
+for (const [name, httpOnly] of entries) {
+  console.log(name, httpOnly); // session true，然后 csrf false
+}
+```
+
+元组是每个位置有明确含义的数组；这里第一个位置是名字，第二个是布尔值。as const 保留字面量与只读结构，让 TS 知道位置对应的类型；不在运行时复制或冻结数组。
+
+本项目 Cookie 列表含“名字、值、是否 HttpOnly”。如果当作普通混合数组，TS 可能把各位置都视为 string 或 boolean 的联合；明确元组后，解构使用更清楚。它不是对外部数据的运行时校验。
+
+### 18.3 Request、Response 与 JSON
+
+```ts
+async function main() {
+  const request = new Request("https://example.com/api/demo", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "首页" }),
+  });
+  console.log(request.method, request.headers.get("content-type")); // POST application/json
+  console.log((await request.json()).title); // 首页
+  const response = Response.json({ ok: true }, { status: 200 });
+  console.log(response.status); // 200
+}
+main();
+```
+
+这里创建对象而没有 fetch，因此没有发送网络请求。JSON.stringify 将对象转成 JSON 文字；request.json 读取并解析正文，返回 Promise。解析成功仅证明 JSON 格式合法，不证明字段满足业务要求。
+
+Request/Response/Headers 是运行时 Web API，不是 TS 语法。本课实际凭据接口使用受限流读取，不直接照搬示例的 request.json，因为还要控制字节数和等待时间。
+
+### 18.4 流、解构读取和 `while (true)`
+
+```ts
+async function main() {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("你"));
+      controller.close();
+    },
+  });
+  const reader = stream.getReader();
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+  }
+  console.log(size); // 3
+}
+main();
+```
+
+ReadableStream 把数据分块提供；Uint8Array 是字节数组；enqueue 放入一块数据，close 表示不再有新数据。TextEncoder 将字符串编码成 UTF-8 字节。
+
+reader.read 返回 `{value, done}`；done 为真后 break 退出循环。`while (true)` 不是要求永远执行，而是靠循环内部的 break/异常结束。本项目还有超时，否则恶意来源可能永远不 close。
+
+`Promise<never>` 在超时分支表示这个 Promise 不会成功产生值，只会拒绝；不代表代码不会执行。计时器句柄写 `ReturnType<typeof setTimeout>`，是让 TS 取得 setTimeout 函数返回值的类型，适应 Node 与浏览器类型差异。
+
+### 18.5 Promise 清理与 `void`
+
+```ts
+async function main() {
+  await Promise.resolve("结果")
+    .then((value) => console.log(value))
+    .finally(() => console.log("收尾"));
+}
+void main(); // 输出“结果”“收尾”
+```
+
+then 处理成功结果，catch 处理失败，finally 无论成功失败都收尾。它们会返回新的 Promise；finally 不应被理解成“自动忽略异常”。
+
+表达式前的 void 表示不使用返回值，**不会自动处理 Promise 拒绝**。本项目 `void reader.cancel().catch(...)` 明确接住取消错误，不能简化成 void 就以为没有未处理异常。
+
+AbortController 用于主动取消；AbortSignal.timeout 提供截止信号；AbortSignal.any 合并“页面卸载取消”和“等待超时”两种条件。取消客户端等待不能撤销服务器已经完成的数据库写入，页面因此要求刷新确认状态而不盲目重试。
+
+### 18.6 React state：数据变了，让界面重新画
+
+项目阅读片段（放在 .tsx 组件里，不是独立 Node 程序）：
+
+```tsx
+const [busy, setBusy] = useState(false);
+return <button disabled={busy} onClick={() => setBusy(true)}>
+  {busy ? "正在处理…" : "登录"}
+</button>;
+```
+
+useState(false) 提供当前值和更新函数；数组解构把它们分别叫 busy 与 setBusy。调用更新函数让 React安排下一次渲染，不是直接改 DOM，也不保证本行之后 busy 马上变成 true。
+
+onClick 接收函数，而不是函数执行结果；`onClick={send()}` 会在渲染时执行，通常不是你要的。JSX 里的 disabled 接受布尔值，花括号内用 JS 表达式。
+
+`"use client"` 是 Next 的模块边界标记，使组件可以用状态、事件和浏览器 API；它不等于“所有数据都可以交给客户端”。页面只传 enabled，不传服务端凭据。
+
+### 18.7 ref 与 effect：保存句柄、启动与停止副作用
+
+项目阅读片段：
+
+```tsx
+const pending = useRef(false);
+useEffect(() => {
+  const active = new AbortController();
+  // 在这里启动受控请求，实际项目还有超时与错误分支。
+  return () => active.abort();
+}, []);
+```
+
+ref 的 `.current` 可在函数调用之间保存值；修改它不会触发重新渲染。因此 pending.current 可立即阻止重复提交，而 busy state 负责更新界面。
+
+useEffect 在渲染提交后执行副作用；返回的函数是清理逻辑，组件卸载或依赖变化重新运行前会调用。依赖数组 `[]` 表示没有变化依赖，`[enabled]` 则在 enabled 改变时重跑；开发环境的严格模式可能额外执行启动/清理，代码必须能正确收尾。
+
+不要把旧组件请求结果写进新状态：本项目检查取消信号与 mounted ref，卸载时取消正在等待的请求。ref 不是线程锁；服务端并发仍由数据库处理。
+
+### 18.8 表单事件、FormData 与类型位置
+
+项目阅读片段：
+
+```tsx
+function submit(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const values = new FormData(form);
+  const email = String(values.get("email") ?? "");
+  form.reset();
+  // 完整项目会把 email 与密码交给受控请求；这里省略请求逻辑。
+}
+```
+
+FormEvent<HTMLFormElement> 是 React 提供的事件类型，泛型告诉 TS currentTarget 是表单。preventDefault 阻止浏览器默认整页提交，由我们的 fetch 接管。currentTarget 是监听器绑定的表单，不必等于触发事件的内部按钮。
+
+FormData 按控件 name 收集值；get 可能返回字符串、文件或 null，所以要处理结果，再由服务端 Zod 校验。form.reset 重置输入，不能保证系统内存中所有密码副本被抹除。
+
+`Record<string, string>[]` 表示“由字符串键值对象组成的数组”。本轮测试将不同请求头组合显式标注为这个类型，避免 TS 推断成许多带可选 undefined 属性的联合，和 Request 的 headers 类型冲突。
+
+**练习：**按钮 disabled 和 pending ref 是否足以防止用户刷身份服务调用？
+
+<details><summary>答案</summary>
+
+不够。它们只控制当前页面的交互；用户可以直接发送 HTTP 请求。可信限制必须在服务端、在身份服务调用前执行，并由共享数据库原子计数。
+
+</details>
+
+本节验证（2026-09-22）：5个完整TS示例实际运行并通过strict类型检查；JSX为项目阅读片段，随应用构建与浏览器交互验证，不是独立Node示例。

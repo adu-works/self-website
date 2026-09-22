@@ -1,5 +1,5 @@
 /** Server-only session rules; called by future auth routes after a trusted identity verifier.
- * No HTTP routes or provider bypass exist in F01a. Stores receive digests, never raw tokens.
+ * F01b HTTP/provider adapters call these rules; stores receive digests, never raw tokens.
  * Interfaces/unknown/null/type inference: learn/typescript.md section 17; lifecycle: learn/F01a.md.
  */
 import "server-only";
@@ -37,7 +37,7 @@ export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 /** Configure server-owned dependencies once. verifyIdentity MUST validate provider credentials;
- * TS interfaces are not cryptographic proof. This slice has no production verifier implementation.
+ * TS interfaces are not cryptographic proof. Production wiring uses the adapter in provider.ts.
  * now is injected only for deterministic tests; normal callers use the system clock.
  */
 export function createSessionService(options: {
@@ -107,8 +107,8 @@ export function createSessionService(options: {
   }
   return {
     /** Validate identity via the injected verifier, then issue a fresh one-hour session.
-     * Tokens return only after insert succeeds. They must later use HTTPS/HttpOnly cookie +
-     * same-origin CSRF delivery, never logs or localStorage (transport is F01b).
+     * Tokens return only after insert succeeds. The HTTP adapter uses HTTPS/HttpOnly cookie +
+     * same-origin CSRF delivery, never logs or localStorage.
      */
     async create(proof: unknown) {
       let identity;
