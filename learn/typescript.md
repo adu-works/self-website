@@ -542,3 +542,129 @@ main();
 `"" || "8080"` 得到默认端口，而 `"" ?? "8080"` 保留空字符串让校验拒绝。`0 || 1` 会把成功改成失败；`0 ?? 1` 保留 0。因此缺失值与合法假值必须区分。
 
 </details>
+
+## 17. F01a 新语法：接口、未知数据、时间和测试替身
+
+本节配合 [F01a 会话教材](F01a.md)，保留此前所有章节。下面完整 TS 小例子可以分别放进 `.local/learn-ts/practice.ts`，用 `node --import tsx .local/learn-ts/practice.ts` 运行，再按前文单文件命令类型检查。
+
+### 17.1 `interface` 规定对象需要具备哪些能力
+
+```ts
+interface TitleStore {
+  read(): Promise<string | null>;
+}
+const store: TitleStore = {
+  async read() { return "首页"; },
+};
+async function main() {
+  console.log(await store.read()); // 首页
+}
+main();
+```
+
+`interface` 声明一种对象类型；TitleStore 是名字。`read()` 是方法签名，冒号后面是返回类型。`Promise<string | null>` 表示将来得到字符串或 null。接口不执行 read，也不自动建数据库；const store 里的函数才是真正实现。
+
+`Promise<void>` 表示异步操作结束时没有需要使用的返回结果，仍可能抛错。项目 SessionStore 用接口约定 insert/find/revoke，不要求业务函数知道底层用 Map 还是 PostgreSQL。
+
+### 17.2 `unknown`：先检查，才能使用
+
+```ts
+function titleLength(value: unknown): number {
+  if (typeof value !== "string") return 0;
+  return value.length;
+}
+console.log(titleLength("首页"), titleLength(null), titleLength(123)); // 2 0 0
+```
+
+unknown 表示目前不知道类型；不能直接读取 value.length。`typeof value` 在运行时得到类型文字，判断之后 TS 将这一分支内的 value 缩小为 string。不要用 any 绕过检查；any 会让许多危险操作直接通过类型检查。
+
+项目中的 verifyIdentity 返回 unknown，是因为外部服务的数据必须实际校验；store.find 返回 unknown，是因为 SQL 返回形状也不凭泛型保证。z.safeParse 就是实际检查的一种方式。
+
+### 17.3 两种 `typeof` 与 `z.infer`
+
+```ts
+import { z } from "zod";
+const schema = z.object({ title: z.string() });
+type Page = z.infer<typeof schema>;
+const page: Page = { title: "文字" };
+console.log(typeof page, page.title); // object 文字
+```
+
+`typeof page` 出现在运行表达式中，返回 "object" 等文字；`typeof schema` 出现在类型位置，取得变量 schema 的 TS 类型，不执行打印。`z.infer<...>` 从 Zod 模型类型推导校验成功后的数据类型，避免模型和手写类型各维护一份。
+
+`const page: Page` 仍只做静态检查；外部输入必须另调用 schema.safeParse，不能因为写了 Page 就省略运行时检查。项目里的 SessionRecord 由 recordSchema 推导。
+
+导入列表里的 `import { hashToken, type SessionRecord } from "..."` 同时导入一个运行时函数和一个只用于类型检查的名字；`type` 修饰后者，构建时不会把类型当作运行时值。
+
+### 17.4 `?`、`null` 与闭包
+
+```ts
+function createClock(options: { now?: () => Date }) {
+  const read = options.now ?? (() => new Date("2026-09-22T00:00:00Z"));
+  return { getTime() { return read().getTime(); } };
+}
+console.log(createClock({}).getTime()); // 1790035200000
+```
+
+`now?` 表示属性可以不提供；`() => Date` 表示“无参数、返回 Date 的函数”。这和三元表达式 `条件 ? A : B`、可选链 `?.` 不同，要看位置。
+
+这里返回对象里的 getTime 还能使用外层 read，即使 createClock 已经执行完；这种函数保留外层变量访问能力的现象叫闭包。会话服务通过闭包保存配置、存储与时钟依赖。
+
+`null` 是明确表示“没有”的值；`undefined` 常表示未提供。本项目 revokedAt 必须是 Date 或 null，不能省略。Zod 的 `.nullable()` 允许 null；它与允许省略字段的 `.optional()` 不同。
+
+### 17.5 Date 是时间点，毫秒不是秒
+
+```ts
+const start = new Date("2026-09-22T00:00:00Z");
+const end = new Date(start.getTime() + 60 * 60 * 1000);
+console.log(end.toISOString()); // 2026-09-22T01:00:00.000Z
+console.log(end.getTime() - start.getTime()); // 3600000
+console.log(Number.isNaN(new Date("invalid").getTime())); // true
+```
+
+字符串末尾 Z 表示 UTC；Date 内部表示时间点，不把“北京时间”存成另一个不同时间点。getTime 返回从 Unix 起点算起的毫秒数，所以一小时是 60 分 × 60 秒 × 1000 毫秒。
+
+`new Date("invalid")` 不一定抛错，而是产生 Invalid Date；其 getTime 为 NaN。项目用 `z.date()` 拒绝无效日期，不能只判断 `value instanceof Date` 就认为日期有效。
+
+### 17.6 Map：按键保存测试记录
+
+```ts
+const rows = new Map<string, { title: string }>();
+rows.set("first", { title: "首页" });
+console.log(rows.get("first")?.title); // 首页
+console.log(rows.get("missing") ?? null); // null
+```
+
+Map 的尖括号分别声明键和值的类型；set 写入或覆盖，get 读取，没有对应键时返回 undefined。它保存在当前进程内存里，重启会消失。本项目只有单元测试用 Map；真正会话必须在数据库持久化。
+
+### 17.7 Buffer 与摘要：这是 Node API，不是 TS 类型变换
+
+```ts
+import { createHash, timingSafeEqual } from "node:crypto";
+const digest = createHash("sha256").update("teaching-only").digest("hex");
+const bytes = Buffer.from(digest, "hex");
+console.log(digest.length, bytes.length); // 64 32
+console.log(timingSafeEqual(bytes, Buffer.from(digest, "hex"))); // true
+```
+
+Buffer 装的是字节；十六进制字符串每两个字符编码一个字节。`Buffer.from(..., "hex")` 是解码，`digest("hex")` 是把摘要编码成文字。timingSafeEqual 的两个 Buffer 必须长度相同，否则会抛错；所以项目先检查格式。
+
+这个例子只演示 API。`"teaching-only"` 是可预测的文字，不是安全令牌生成方式。实际会话先用 randomBytes 生成随机原值，再算摘要；不要照搬为密码存储方案。
+
+### 17.8 测试中的 `vi.fn` 和 `vi.mocked`
+
+`vi.fn<(proof: unknown) => Promise<unknown>>()` 创建一个带明确函数签名的测试替身。泛型里的 `=>` 描述类型，传给 mockResolvedValue 的对象才是运行时数据。
+
+`vi.mocked(store.find)` 帮 TS 将已经是 mock 的方法按 mock API 使用；它不会在运行时自动替换真实方法。测试中 store.find 本来就用 vi.fn 创建，才可以调用 mockRejectedValueOnce 等方法。
+
+`expect(...).rejects.toThrow(...)` 断言 Promise 拒绝；必须 await，让测试等到失败结果。否则测试可能过早结束。`beforeEach` 每项测试前执行；mockReset 清除历史设置与调用，再设本项默认行为。
+
+**练习：**接口声明一个 `read(): Promise<string>`，却实现 `read() { return "首页"; }`，为什么类型检查失败？
+
+<details><summary>答案</summary>
+
+普通函数返回字符串，接口要求 Promise。改为 `async read() { return "首页"; }`，或者显式返回 Promise.resolve("首页")。不能用类型断言把普通字符串变成 Promise；类型断言不会改变运行行为。
+
+</details>
+
+本节验证（2026-09-22）：7 个完整示例均实际执行，输出与注释一致，并通过 strict 类型检查。项目片段和练习中的错误写法不计入成功例子。
