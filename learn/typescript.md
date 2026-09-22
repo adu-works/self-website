@@ -1,0 +1,456 @@
+# 从零读懂本项目的 TypeScript
+
+> 教学版 1.0 · 2026-09-22 · 首次覆盖 F00a（实现基线 `2de925c`）。这是一份随功能增长的语法教材；功能实现过程仍看 [F00a](F00a.md)。不假设你会 JavaScript。
+
+目标不是背术语，而是让你看到一段代码，能说出它收什么、按什么顺序执行、返回什么，并能自己修改。每个小节先用最小例子解释，再指向项目中的用法。示例是教学数据，没有真实凭据。
+
+## 怎么学与怎么运行
+
+建议分三次学：第一次读第 1—6 节，学会写一个同步函数；第二次读第 7—11 节，读懂配置校验；第三次读第 12—15 节，读懂异步与页面。遇到项目代码时回来查，不要求先背完整本。
+
+先按 [F00a 环境准备](F00a.md#2-准备练习环境与版本参照) 安装好项目依赖。在项目根目录执行：
+
+```sh
+mkdir -p .local/learn-ts
+```
+
+用编辑器创建 `.local/learn-ts/practice.ts`，每次只放当前一个独立示例，保存后执行：
+
+```sh
+pnpm exec tsx .local/learn-ts/practice.ts
+```
+
+`.local/` 已被 Git 忽略。`pnpm exec` 使用项目安装的工具；`tsx` 能运行这里的 TS 示例。**能运行不等于类型检查通过**：再运行下面的命令才会检查本练习的类型，不生成 JS 文件：
+
+```sh
+pnpm exec tsc --noEmit --strict --target ES2022 --module NodeNext --moduleResolution NodeNext --skipLibCheck .local/learn-ts/practice.ts
+```
+
+这是单文件练习的显式配置，不会自动套用项目 tsconfig；项目整体检查用 `pnpm typecheck`。React/JSX 小节是项目阅读片段，不放入这个单文件练习运行。下面未标为“项目片段”的完整示例可以独立运行；故意报错的行会注释掉，练习时再取消注释。
+
+## 1. 先分清语言、运行环境与库
+
+| 名称 | 你实际遇到的东西 |
+|---|---|
+| JavaScript（JS） | 变量、函数、对象、数组、条件、Promise 等基本能力 |
+| TypeScript（TS） | 在 JS 上加入类型检查，比如 `value: string` |
+| Node.js | 让代码在终端和服务端运行，提供文件、进程等接口 |
+| React / JSX | React 组织页面组件；JSX 是 `<body>{children}</body>` 这种页面表达式 |
+| Zod、pg、Drizzle、Vitest | 安装的库，各自提供校验、数据库和测试功能 |
+
+`.ts` 写 TS；`.tsx` 还允许 JSX；`.mjs` 是 JS 模块文件，不能直接写 TS 类型标注。`string` 类型标注在运行前被移除，它不会替你检查网络或环境变量中的数据。Zod 的检查代码则会在运行时执行。
+
+## 2. 值、变量、注释与标点
+
+“值”是程序处理的具体数据；“变量”是给值取的名字。
+
+```ts
+// 两个斜杠后是注释，不执行。
+const title: string = "开发预览";
+let count: number = 1;
+const ready: boolean = true;
+count = count + 1;
+console.log(title, count, ready); // 开发预览 2 true
+```
+
+逐块读 `const title: string = "开发预览";`：
+
+- `const`：声明一个之后不能重新赋值的名字。
+- `title`：我们自己取的名字，后面用它读取这个值。
+- `: string`：TS 类型标注，要求右边是字符串，也就是文字。
+- `=`：赋值，把右边的值交给左边；不是判断相等。
+- 双引号包住字符串；`;` 表示这条语句的结尾。本项目保留分号。
+
+`let` 允许重新赋值。`number` 是数字，`boolean` 只有 `true` / `false`。写 `const title = "开发预览"` 时，TS 通常能自己推断类型，不必每处重复标注。`console.log(...)` 把括号里的参数打印到终端，逗号分隔多个参数。
+
+`/* 多行注释 */` 和 `/** 文档注释 */` 也不执行。项目文件顶部的职责说明属于文档注释。
+
+注意：`const` 不代表对象被冻结：
+
+```ts
+const page = { title: "旧标题" };
+page.title = "新标题"; // 可以：没有把 page 换成另一个对象。
+console.log(page.title); // 新标题
+// page = { title: "另一个对象" }; // 不可以：重新给 const 赋值。
+```
+
+项目对应：[环境配置](../src/server/core/env.ts) 中的 `const result`、[健康接口](../src/app/api/health/route.ts) 中的字符串。
+
+## 3. 对象、属性、数组与读取
+
+对象把同一件事的数据放在一起；数组按顺序放一组值。
+
+```ts
+const page = { title: "关于", visible: true };
+const titles: string[] = ["首页", "文字", "关于"];
+console.log(page.title); // 关于
+console.log(page["visible"]); // true
+console.log(titles[0]); // 首页：下标从 0 开始。
+console.log(titles.length); // 3
+```
+
+`{ title: "关于" }` 中的冒号是“属性名对应属性值”，不是 TS 类型标注。比较：`const title: string` 的冒号位于变量名后，是类型标注。要看它所在的位置。
+
+`string[]` 表示字符串数组。`titles[0]` 读取第一个元素；空数组的第一个元素实际是 `undefined`，不能因为编辑器没报错就认为元素一定存在。本项目目前的 TS 配置没有开启 `noUncheckedIndexedAccess`；代码仍需检查数组是否有对应元素。
+
+属性如果是函数，就可以通过 `对象.方法(参数)` 调用，如 `titles.includes("首页")` 得到 `true`。`length` 是属性，不写括号；`includes` 是方法，要写括号调用。
+
+项目对应：[数据库检查](../scripts/check-db.ts) 中的 `rows[0].id`、`rows.length`。
+
+## 4. 函数：定义、调用、参数与返回
+
+函数是一段可以取名字、反复执行的步骤。定义函数不会立刻执行它。
+
+```ts
+function isLong(value: string): boolean {
+  return value.length > 3;
+}
+console.log(isLong("你好")); // false
+console.log(isLong("欢迎阅读本站")); // true
+```
+
+按顺序读：`function` 定义函数；`isLong` 是名字；括号里的 `value` 是输入参数，要求字符串；括号后的 `: boolean` 表示返回值必须是布尔值。`{ ... }` 是函数体，`return` 把结果交回调用处并结束本次执行。
+
+调用 `isLong("你好")` 时，把 `"你好"` 交给 `value`，计算长度，再把 `false` 交给外层的 `console.log`。参数只在函数对应的作用范围里使用，不是全局变量。
+
+没有显式 `return` 的普通函数返回 `undefined`；TS 常用 `void` 描述不要求返回可使用结果的函数。不要把“打印了结果”和“返回了结果”混淆。
+
+箭头函数是另一种常见写法：
+
+```ts
+const isLong = (value: string): boolean => value.length > 3;
+console.log(isLong("欢迎阅读本站")); // true
+```
+
+`=>` 左边是参数，右边是函数内容。右边只有一个表达式时会自动返回；加 `{}` 后需要自己写 `return`。`() => ({ status: "ok" })` 用小括号包住对象，避免对象的大括号被认成函数体。
+
+项目对应：[环境配置](../src/server/core/env.ts) 的 `validDatabaseUrl`、`refine((value) => { ... })`。
+
+## 5. 条件、逻辑符号与真假
+
+```ts
+function describeCount(count: number): string {
+  if (count === 0) {
+    return "没有内容";
+  }
+  return count > 0 ? "有内容" : "数量不合法";
+}
+console.log(describeCount(0)); // 没有内容
+console.log(describeCount(2)); // 有内容
+```
+
+`if (条件)` 在条件为真时执行后面代码块。`条件 ? A : B` 是三元表达式：真时取 A，否则取 B。本项目有些单行 if 没写大括号，只控制紧随的一条语句；自己添加第二条语句时应补上大括号。
+
+| 符号 | 含义 | 例子 |
+|---|---|---|
+| `===` / `!==` | 严格相等 / 不等，不主动转换类型 | `1 === 1` 为真 |
+| `>` / `<` | 大于 / 小于 | `2 > 1` 为真 |
+| `&&` | 左边为假时不再计算右边 | `ready && check()` |
+| `||` | 左边为真时不再计算右边 | `missing || invalid` |
+| `!` | 取反并得到布尔值 | `!true` 为假 |
+| `!!` | 转成布尔值 | `!!"abc"` 为真，`!!""` 为假 |
+
+这里的“假”还包括 `undefined`、`null`、`0`、空字符串和 `NaN` 等；空数组和空对象却都是真。`&&`、`||` 返回选中的操作数，不保证返回布尔值，例如 `"" || "默认标题"` 得到字符串。
+
+项目里的 `!!url.password` 只表示密码字段非空，**不表示已经向数据库验证密码正确**。`local ? ... : ...` 选择本地或云端的 URL 规则。
+
+## 6. 回调、循环与链式调用
+
+回调就是“把函数作为参数交给另一段代码，由它调用”。
+
+```ts
+const names = ["首页", "文字"];
+const labels = names.map((name) => "栏目：" + name);
+console.log(labels.join("、")); // 栏目：首页、栏目：文字
+for (const name of names) {
+  console.log(name); // 先首页，再文字
+}
+```
+
+`map` 为每个元素调用一次箭头函数，把每次返回值收集为新数组，不直接改原数组。`join` 把数组元素连接成字符串。`for...of` 依次取出元素执行代码块；不是拿数组下标。
+
+`z.string().url().refine(...)` 是链式调用：先调用 `string()`，对它返回的对象调用 `url()`，再对下一次返回值调用 `refine(...)`。具体每个方法做什么是 Zod 的规则，不是 TS 语法。
+
+[配置测试](../tests/unit/env.test.ts) 里：`it("说明", () => { ... })` 把测试函数交给 Vitest；`expect(() => parseServerEnv({})).toThrow()` 把调用延后，方便测试工具捕获异常。如果直接写 `expect(parseServerEnv({}))`，异常会在 `expect` 获得参数前抛出。
+
+## 7. 展开、解构与同名简写
+
+这些语法让对象代码变短，但初学时要能还原成长写法。
+
+```ts
+const original = { title: "旧标题", visible: true };
+const changed = { ...original, title: "新标题" };
+const { title, visible } = changed;
+const result = { title, visible };
+console.log(original.title, result.title); // 旧标题 新标题
+```
+
+- `{ ...original }` 把原对象的可枚举自有属性展开到新对象。后写的同名属性覆盖先写的，所以 `title` 最终是“新标题”。这只是浅复制，内部嵌套对象仍可能共享。
+- `const { title, visible } = changed` 是解构，等价于分别读取 `changed.title`、`changed.visible` 并声明这两个名字。
+- `{ title, visible }` 是属性简写，等价于 `{ title: title, visible: visible }`。
+
+项目对应：[配置测试](../tests/unit/env.test.ts) 的 `{ ...valid, APP_ENV: "production" }`；[数据库检查](../scripts/check-db.ts) 的 `const { pool, db } = ...`。
+
+## 8. 联合类型、字面量类型、Record 与泛型
+
+类型描述“允许什么形状”，不是实际数据。
+
+```ts
+type Environment = "local" | "preview" | "production";
+const current: Environment = "local";
+const values: Record<string, string | undefined> = { APP_ENV: current };
+console.log(values.APP_ENV); // local
+console.log(values.MISSING); // undefined
+// const wrong: Environment = "prod"; // 取消注释后，类型检查应失败。
+```
+
+`type` 给一个类型取别名；`"local"` 出现在类型位置时表示“只能是这一段文字”。`|` 表示或者，三个字面量组成联合类型。`undefined` 是缺少值时的一种实际值；`string | undefined` 表示读取结果可能是字符串，也可能没有。
+
+`Record<K, V>` 是 TS 提供的泛型类型：尖括号里填“键的类型、值的类型”。这里键为字符串，值为字符串或 undefined；它不保证一定存在 `APP_ENV`。泛型可以先理解为“类型也能接收参数”，不必马上自己设计泛型工具。
+
+项目的 `pool.query<{ elevated: boolean }>(...)` 给 query 提供“每行预期长什么样”的类型参数。它帮助编辑器检查属性使用，**不会检查数据库实际返回的数据**。SQL 写错、数据库变化仍可能破坏这个假设。
+
+对象类型也能直接写：`{ elevated: boolean }` 表示应有一个布尔属性。`Readonly<{ children: React.ReactNode }>` 是把该对象的顶层属性标为只读；它是类型检查约束，不会在运行时冻结对象。
+
+项目对应：[环境配置](../src/server/core/env.ts)、[数据库检查](../scripts/check-db.ts)、[页面布局](../src/app/layout.tsx)。
+
+## 9. 类型缩小、异常与 finally
+
+“类型缩小”是 TS 根据已经执行的判断，排除不可能的情况。
+
+```ts
+function requireText(value: string | undefined): string {
+  if (!value) {
+    throw new Error("缺少文字");
+  }
+  return value.trim();
+}
+try {
+  console.log(requireText(undefined));
+} catch {
+  console.log("输入不合法");
+} finally {
+  console.log("检查结束");
+}
+```
+
+输出两行：“输入不合法”“检查结束”。`throw` 中止当前正常路径，向外寻找 `catch`；`new Error(...)` 创建一个错误对象。`catch` 接住错误，这里不需要错误变量，省略括号。`finally` 在正常返回或异常离开 try 时都执行，常用来释放资源；强制杀进程等情况不能指望它收尾。
+
+在 `return value.trim()` 处，undefined 和空字符串已经走进抛错分支；能到这里的 value 是字符串，TS 因此允许调用字符串方法。
+
+项目中 `safeParse` 返回“成功结果或失败结果”。检查 `if (!result.success) throw ...` 后，下面才能安全读取 `result.data`；这叫可区分联合的缩小。这里**Zod 在运行时做检查，TS 根据检查结果的类型帮你安全读属性**，两者配合。
+
+注意 `!value` 同时拒绝空字符串；如果空字符串在某个业务中合法，就不能机械照搬。[F00a 配置讲解](F00a.md) 解释本项目为何需要拒绝它。
+
+## 10. 可选链与模板字符串
+
+```ts
+const rows: { elevated: boolean }[] = [];
+console.log(rows[0]?.elevated); // undefined，不会因第一行不存在而读取失败。
+const field = "APP_ENV";
+console.log(`Invalid field: ${field}`); // Invalid field: APP_ENV
+```
+
+`?.` 是可选链：左边为 `null` 或 `undefined` 时，结果为 undefined；否则继续读取属性。它不检查字段的业务含义，也不吞掉任意异常。
+
+反引号包住模板字符串；`${表达式}` 把表达式的结果插到文字中。项目里 `[...new Set(...)]` 的读法是：先创建 Set 去重，再用 `...` 将其中元素展开成数组。看一个拆开后的例子：
+
+```ts
+const fields = ["APP_ENV", "APP_ENV", "DATABASE_URL"];
+const unique = new Set(fields);
+const list = [...unique];
+console.log(list.join(", ")); // APP_ENV, DATABASE_URL
+```
+
+`new` 根据类创建一个对象；这里用已有的 `Set` 类，不要求现在学会自己写类。`new URL(value)` 同理创建 URL 对象，但解析失败会抛错，因此项目使用 try/catch。
+
+[表定义](../src/server/core/schema.ts) 的 `sql\`${table.id} = 1\`` 则是**带标签的模板**：前面的 `sql` 函数接收模板片段与插值，生成 SQL 对象；不是普通字符串拼接。其具体参数处理由 Drizzle 决定，不能把任意拼接的字符串都说成安全 SQL。
+
+## 11. import、export 与模块
+
+一个文件可以导出能力，另一个文件导入使用。下面是项目阅读片段：
+
+```ts
+import { Pool } from "pg";
+import * as schema from "./schema";
+export function createDatabase(connectionString: string) {
+  // 完整函数见 src/server/core/database.ts；这里仅演示模块语法。
+}
+```
+
+`{ Pool }` 是按名字导入；`"pg"` 是安装的包名。`"./schema"` 是当前目录里的文件。`* as schema` 把该模块的导出集合到 schema 这个名字下。
+
+`export` 让其他文件能够导入它。`export default` 是默认导出，导入时通常不加大括号。本项目布局用默认导出，因为 Next 按约定读取页面组件。
+
+`import type { Metadata } from "next"` 只导入类型，不引入运行时值。`import "./globals.css"` 不接收变量，表示引入样式，由框架构建工具处理。
+
+`node:fs`、`node:util` 是 Node 内置模块，和第三方包不同。看到 `process.env` 要知道它来自 Node 运行环境，不是 TS 自带的类型魔法。文件放在 `server/` 目录也不自动产生权限隔离，具体边界仍由框架和代码确保。
+
+## 12. Promise、async、await 与清理
+
+数据库操作需要等结果；Promise 表示一个将来成功或失败的结果。
+
+```ts
+async function readTitle(): Promise<string> {
+  return "首页";
+}
+async function main() {
+  console.log("开始");
+  const title = await readTitle();
+  console.log(title);
+}
+main().catch(() => {
+  console.error("读取失败");
+});
+```
+
+输出“开始”“首页”。`async` 让函数始终返回 Promise；即使写 `return "首页"`，调用得到的仍是 Promise。`Promise<string>` 表示未来成功结果应为字符串。`await` 等成功后取出值；失败时像抛出异常，可以由 try/catch 处理。
+
+等待会暂停当前 async 函数的后续执行，把机会让给其他任务；不是让整台电脑停止，也不自动把 CPU 密集计算变成并行。上例没有真实 I/O，是为了先观察返回值和执行顺序。
+
+`main().catch(...)` 处理 Promise 的失败；和第 9 节的 `catch` 代码块写法不同，但都用于错误处理。项目里省略错误详情是为了不输出数据库凭据。
+
+数据库中的项目片段：
+
+```ts
+// 阅读片段：pool 来自 createDatabase，不可单独运行。
+const client = await pool.connect();
+try {
+  await client.query("SELECT 1");
+} finally {
+  client.release();
+}
+```
+
+先拿到连接才进入 try；成功取得的连接在 finally 归还。`release()` 是同步方法，不写 await；`pool.end()` 返回 Promise，需要等待。方法是否异步由库接口决定，不是凭名字猜。
+
+`await Promise.all([owner.end(), runtime.end()])` 同时等待两个关闭动作；任一个失败，组合 Promise 就失败，但它不会自动取消另外一个动作。事务必须按顺序执行，不能看到 await 就全部改成 Promise.all。
+
+项目对应：[迁移](../scripts/migrate.ts)、[连接工厂](../src/server/core/database.ts)、[集成测试](../tests/integration/database.test.ts)。
+
+## 13. 从简单函数走到 JSX 和 React 布局
+
+JSX 是描述界面的表达式，放在 `.tsx` 文件里。下面是项目布局的阅读片段：
+
+```tsx
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="zh-CN">
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+先不看类型，它大致相当于 `function RootLayout(props) { ... }`，通过 `props.children` 取得内部页面。参数位置的 `{ children }` 使用第 7 节的解构。调用方是 Next 框架，不需要我们手动调用 RootLayout。
+
+`: Readonly<{ children: React.ReactNode }>` 修饰整个参数对象：必须有 children 属性，其类型是 React 能渲染的节点。`React.ReactNode` 是类型命名空间里的名字，不是要调用的函数。
+
+`<html>`、`<body>` 是元素；`lang="zh-CN"` 是属性；JSX 里的 `{children}` 表示把 JS 表达式结果放到这里。它和解构的大括号外形相同，用途不同。`return (` 后换行可让多行 JSX 作为一个完整表达式；不要把 return 单独写一行再另起表达式。
+
+组件名用大写，如 `<Link href="/">首页</Link>`；原生元素用小写。`className` 是 JSX 写 CSS 类名的属性。前端显示文字不代表已经有数据库存取；本阶段页面仍是工程启动页。
+
+项目对应：[layout.tsx](../src/app/layout.tsx)、[page.tsx](../src/app/page.tsx)。页面练习在 F00a 做，用 `pnpm dev` 在浏览器检查，不用 tsx 直接执行布局文件。
+
+## 14. 把真实的复杂行拆开读
+
+[env.ts](../src/server/core/env.ts) 用这一段只输出出错字段名：
+
+```ts
+// 项目阅读片段；result 是 safeParse 的失败结果。
+[...new Set(result.error.issues.map((i) => i.path.join(".")))].join(", ")
+```
+
+不要从最左边硬背；从里面往外读：
+
+1. `result.error.issues`：取得错误数组。
+2. `.map((i) => ...)`：每个错误交给参数 i。
+3. `i.path.join(".")`：把路径片段连接成字段路径字符串。
+4. `new Set(...)`：把重复路径去掉。
+5. `[...集合]`：转回数组。
+6. `.join(", ")`：拼成可读字段列表。
+
+能独立运行的等价拆解示例：
+
+```ts
+const issues = [{ path: ["APP_ENV"] }, { path: ["APP_ENV"] }];
+const paths = issues.map((issue) => issue.path.join("."));
+const uniquePaths = new Set(paths);
+const message = [...uniquePaths].join(", ");
+console.log(message); // APP_ENV
+```
+
+这里没有读取原始配置值，目的是避免错误文字带出秘密。写得短不是必须；自己开发时先写容易解释的多行版本，再考虑是否合并。
+
+## 15. 练习：能改、能解释，再回到功能教材
+
+先合上答案，使用前面的 practice.ts 文件。每题都运行示例和类型检查。
+
+### A. 写一个标题检查函数
+
+要求：输入 `string | undefined`，只有去掉首尾空格后还有文字才返回 true。测试 undefined、空字符串、只有空格、正常标题。
+
+<details><summary>参考解法与结果</summary>
+
+```ts
+function hasTitle(value: string | undefined): boolean {
+  if (value === undefined) return false;
+  return value.trim().length > 0;
+}
+console.log(hasTitle(undefined), hasTitle(""), hasTitle("  "), hasTitle("首页"));
+// false false false true
+```
+
+先判断 undefined，才能对字符串调用 trim。只写 `!!value` 会错误地让只有空格的字符串通过。
+
+</details>
+
+### B. 为什么这个箭头函数不返回对象？
+
+```ts
+const build = () => { title: "首页" };
+console.log(build()); // undefined
+```
+
+<details><summary>参考解法与原因</summary>
+
+改为 `const build = () => ({ title: "首页" });`，或 `const build = () => { return { title: "首页" }; };`。原来的大括号是函数体，`title:` 被当成 JS 标签语句，并未返回对象。这类代码可能可以执行，但违背意图。
+
+</details>
+
+### C. 修改配置但保留原对象
+
+给定 `const original = { title: "旧", visible: true }`，创建一个标题为“新”的对象，确认原对象标题仍是“旧”。
+
+<details><summary>参考解法与原因</summary>
+
+`const changed = { ...original, title: "新" };`。打印两个标题应为“旧 新”。如果把 `...original` 写在末尾，就会把新标题覆盖回旧标题。
+
+</details>
+
+### D. TS 能替你确认数据库返回值吗？
+
+如果写 `pool.query<{ elevated: boolean }>(...)`，而 SQL 返回一个字符串，类型标注会在运行时把字符串变成 boolean 吗？
+
+<details><summary>参考答案</summary>
+
+不会。这是类型参数，不是转换或运行时校验。必须让 SQL 与类型对应；对不可信输入要做实际检查。不能用类型断言或泛型“消除红线”后就当作边界可靠。
+
+</details>
+
+## 后续功能怎样增补
+
+每次实现新功能，我先列出实际新增的语法。已有知识链接到本页固定章节；新知识在这里添加“最小例子 → 符号拆解 → 执行结果 → 项目用法 → 常见错误 → 练习”。功能教材标明先读哪些章节，源码关键语法注释链接到对应章节。不会只列一个语法名就要求你会，也不提前堆与代码无关的高级概念。
+
+| 首次功能 | 已覆盖的知识 | 在哪里实际使用 |
+|---|---|---|
+| F00a | 值/对象/数组、函数/回调、条件/循环、展开/解构、模块 | 配置、脚本、测试 |
+| F00a | 联合类型、Record/泛型、类型缩小、Readonly | 配置、数据库查询、布局 |
+| F00a | 异常、模板字符串/标签、Set、可选链、异步/Promise | 迁移、数据库检查、schema |
+| F00a | JSX、组件参数与 children | 页面与布局 |
+
+学习入口见 [learn/README.md](README.md)。语法教材是理解代码的辅助，不取代功能的方案、SQL 权限、工具配置与验收教学，也不意味着你已理解或已批准 F00a。
+
+本版验证（2026-09-22）：16 个独立 TS 示例实际执行成功，输出与文中一致；strict 类型检查通过。标注为项目阅读片段的代码不算独立运行示例；故意错误的注释行没有纳入通过结论。
