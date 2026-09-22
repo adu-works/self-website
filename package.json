@@ -23,7 +23,9 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:check": "tsx scripts/check-db.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test",
-    "test:smoke": "node scripts/smoke.mjs"
+    "test:smoke": "node scripts/smoke.mjs",
+    "start:deploy": "node --import tsx scripts/deploy.ts",
+    "test:deploy": "node scripts/test-deploy.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.3",

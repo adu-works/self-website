@@ -454,3 +454,91 @@ console.log(build()); // undefined
 学习入口见 [learn/README.md](README.md)。语法教材是理解代码的辅助，不取代功能的方案、SQL 权限、工具配置与验收教学，也不意味着你已理解或已批准 F00a。
 
 本版验证（2026-09-22）：16 个独立 TS 示例实际执行成功，输出与文中一致；strict 类型检查通过。标注为项目阅读片段的代码不算独立运行示例；故意错误的注释行没有纳入通过结论。
+
+## 16. F00b 新语法：缺省值、正则、事件与进程
+
+本节首次用于 [部署准备](F00b.md)，接在已有内容后持续保留。示例没有网络请求。
+
+### 16.1 `??` 与 `||` 的不同
+
+```ts
+function choose(value: string | undefined) {
+  return value ?? "8080";
+}
+console.log(choose(undefined)); // 8080
+console.log(choose("")); // 空字符串，不会换成默认值。
+function chooseOr(value: string | undefined) {
+  return value || "8080";
+}
+console.log(chooseOr("")); // 8080
+```
+
+`??` 叫空值合并，只处理 null 或 undefined；`||` 会把所有假值当作选择右边的条件。部署里空字符串属于明确但错误的输入，不能悄悄当成用户没设置 PORT，所以选 `??`。项目中的 `code ?? 1` 同理：保留成功退出码 0，只对缺失值给 1。
+
+### 16.2 正则是文字格式规则
+
+```ts
+const pattern = /^[1-9][0-9]{0,4}$/;
+console.log(pattern.test("8080")); // true
+console.log(pattern.test("1e3")); // false
+console.log(pattern.test("65536")); // true：格式对，不等于数值范围对。
+```
+
+两侧 `/` 表示正则表达式；`^` 是开头，`$` 是结尾；`[1-9]` 是一位非零数字；`[0-9]{0,4}` 是后面零到四位数字。`test(文字)` 返回是否匹配。最后还要 `Number(rawPort) > 65535` 检查范围。
+
+`Number` 把文字转数字；`String` 把值转文字。它们是 JS 内置转换，不是 TS 的 `number` / `string` 类型标注。转换不代表校验完整，因此先检查格式。
+
+### 16.3 事件回调：监听、触发、移除
+
+下面可在前面介绍的 practice.ts 中独立执行：
+
+```ts
+import { EventEmitter } from "node:events";
+const events = new EventEmitter();
+const report = () => console.log("收到停止事件");
+events.on("stop", report);
+events.emit("stop"); // 打印一次。
+events.off("stop", report);
+events.emit("stop"); // 不再打印。
+```
+
+这是 Node 的事件 API，不是 TS 新语法。`on` 登记函数，`emit` 触发事件，`off` 移除同一个函数引用。重新写一个看起来相同的箭头函数也是另一个函数，不能用它移除原监听器。`once` 则只监听一次。
+
+项目中的 `process.on("SIGTERM", terminate)` 接收操作系统停止信号；`child.on("exit", ...)` 接收子进程退出事件。进程不是线程，也不是 Promise：需要事件通知它什么时候退出。停止信号也不保证程序一定正常收尾，所以平台需要最终终止机制。
+
+### 16.4 把完成事件变成 Promise
+
+```ts
+const finished = new Promise<number>((resolve) => {
+  resolve(0);
+});
+async function main() {
+  const code = await finished;
+  console.log(code); // 0
+}
+main();
+```
+
+`new Promise<number>` 创建一个未来产生数字的结果；传进去的函数立即执行，参数 resolve 是“把结果设为成功”的函数。实际进程测试中不会立刻 resolve，而是在 exit 事件到来时调用；error 事件调用第二个参数 reject 来表示失败。
+
+`Promise.race([A, B])` 得到最先落定的结果，可能成功也可能失败。它不会取消较慢的任务，更不会自动杀子进程。测试把退出事件与超时放在一起，还必须另写清理逻辑。
+
+### 16.5 本轮测试脚本里的其他读法
+
+| 写法 | 解释与项目用途 |
+|---|---|
+| `import { setTimeout as delay }` | 导入时改本地名字，避免与普通 setTimeout 混淆；这里导入的是 Node 返回 Promise 的计时器 |
+| `delete env.MIGRATION_DATABASE_URL` | 删除对象属性；不删除环境文件。本轮从测试环境对象去掉继承的迁移凭据 |
+| `for (let attempt = 0; attempt < 100; attempt += 1)` | 先设为 0；每轮前检查小于 100；每轮后加 1。和 for...of 取元素不同 |
+| `break` | 退出当前循环；这里就绪后停止等待，不退出整个脚本 |
+| `chunk.toString()` | 把日志数据块转换为文字，用于判断是否就绪 |
+| `await mkdir(path, { recursive: true })` | Node 文件 API，允许补齐缺失父目录，不是 TS 语法 |
+| `AbortSignal.timeout(3000)` | 给 fetch 一个超时取消信号；此为运行时 API，不是 await 自带功能 |
+
+**练习：**如果 `PORT=""`，用 `||` 和 `??` 的版本各得到什么？如果子进程退出码为 0，为什么不能用 `code || 1`？
+
+<details><summary>答案</summary>
+
+`"" || "8080"` 得到默认端口，而 `"" ?? "8080"` 保留空字符串让校验拒绝。`0 || 1` 会把成功改成失败；`0 ?? 1` 保留 0。因此缺失值与合法假值必须区分。
+
+</details>
