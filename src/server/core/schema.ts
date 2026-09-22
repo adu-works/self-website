@@ -54,3 +54,24 @@ export const sessions = privateSchema
     ],
   )
   .enableRLS();
+
+/** Bounded, shared login throttle row; created by migration, never per-email or per-IP. */
+export const loginLimit = privateSchema
+  .table(
+    "login_limit",
+    {
+      id: smallint("id").primaryKey(),
+      windowStartedAt: timestamp("window_started_at", {
+        withTimezone: true,
+      }).notNull(),
+      attempts: smallint("attempts").notNull(),
+    },
+    (table) => [
+      check("login_limit_singleton", sql`${table.id} = 1`),
+      check(
+        "login_limit_attempts",
+        sql`${table.attempts} >= 0 AND ${table.attempts} <= 11`,
+      ),
+    ],
+  )
+  .enableRLS();

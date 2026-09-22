@@ -1,3 +1,5 @@
+import { consumeLoginAttempt } from "../../src/server/auth/login-limit";
+import { createAuthHandlers } from "../../src/server/auth/http";
 /** Real PostgreSQL checks. Only the project-owned self_test database is allowed; no arbitrary env URL.
  * Migrations run twice to prove replay is safe; transaction rollback is checked with actual SQL.
  */
@@ -215,6 +217,91 @@ describe("persistent owner sessions", () => {
       expect(grants.rowCount).toBe(0);
     } finally {
       await clean(hash);
+    }
+  });
+});
+
+describe("browser auth persistence and shared login limit", () => {
+  it("allows only ten concurrent attempts and resets using database time", async () => {
+    await owner.query(
+      "UPDATE app_private.login_limit SET attempts=0, window_started_at=clock_timestamp() WHERE id=1",
+    );
+    try {
+      const results = await Promise.all(
+        Array.from({ length: 20 }, () => consumeLoginAttempt(runtime)),
+      );
+      expect(results.filter(Boolean)).toHaveLength(10);
+      await owner.query(
+        "UPDATE app_private.login_limit SET window_started_at=clock_timestamp()-interval '11 minutes' WHERE id=1",
+      );
+      expect(await consumeLoginAttempt(runtime)).toBe(true);
+      await expect(
+        runtime.query("DELETE FROM app_private.login_limit"),
+      ).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await owner.query(
+        "UPDATE app_private.login_limit SET attempts=0, window_started_at='1970-01-01T00:00:00Z' WHERE id=1",
+      );
+    }
+  });
+  it("issues cookie, reads session, revokes on logout and denies replay with real storage", async () => {
+    const subject = "55555555-5555-4555-8555-555555555555";
+    const session = createSessionService({
+      store: createSessionStore(runtime),
+      verifyIdentity: async () => ({ subject }),
+      ownerSubject: subject,
+      origin: "https://example.com",
+    });
+    const handlers = createAuthHandlers({
+      origin: "https://example.com",
+      secure: true,
+      session,
+      consumeAttempt: async () => true,
+    });
+    const headers = {
+      origin: "https://example.com",
+      "content-type": "application/json",
+      "x-auth-request": "1",
+    };
+    const response = await handlers.login(
+      new Request("https://example.com/api/auth/login", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          email: "owner@example.com",
+          password: "test-only",
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const cookies = response.headers.getSetCookie().map((v) => v.split(";")[0]);
+    const token = cookies[0].split("=")[1],
+      csrf = cookies[1].split("=")[1];
+    try {
+      const current = () =>
+        handlers.current(
+          new Request("https://example.com/api/auth/session", {
+            headers: { cookie: cookies.join("; ") },
+          }),
+        );
+      expect((await current()).status).toBe(200);
+      const logout = await handlers.logout(
+        new Request("https://example.com/api/auth/logout", {
+          method: "POST",
+          headers: {
+            ...headers,
+            cookie: cookies.join("; "),
+            "x-csrf-token": csrf,
+          },
+        }),
+      );
+      expect(logout.status).toBe(200);
+      expect((await current()).status).toBe(401);
+    } finally {
+      await owner.query(
+        "DELETE FROM app_private.sessions WHERE token_hash=$1",
+        [hashToken(token)],
+      );
     }
   });
 });

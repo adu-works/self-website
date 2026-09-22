@@ -5,5 +5,24 @@ import { parseServerEnv } from "./src/server/core/env";
 parseServerEnv(process.env);
 // Next has loaded dotenv here; reject migration credentials introduced after the launcher check.
 if (process.env.DEPLOYMENT_MODE === "node") parseDeploymentEnv(process.env);
-const config: NextConfig = { poweredByHeader: false };
+const config: NextConfig = {
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+          },
+        ],
+      },
+    ];
+  },
+};
 export default config;

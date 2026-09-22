@@ -5,6 +5,7 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { AuthUnavailable } from "./errors";
 const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const identitySchema = z.object({ subject: z.uuid() });
 const recordSchema = z.object({
@@ -115,7 +116,8 @@ export function createSessionService(options: {
         identity = identitySchema.safeParse(
           await options.verifyIdentity(proof),
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof AuthUnavailable) throw error;
         throw new Error("UNAUTHENTICATED");
       }
       if (!identity.success || identity.data.subject !== owner.data)

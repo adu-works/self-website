@@ -29,6 +29,20 @@
       "when": 1790081229469,
       "tag": "0003_session_access",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1790082381835,
+      "tag": "0004_login_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1790082382470,
+      "tag": "0005_login_limit_access",
+      "breakpoints": true
     }
   ]
 }
