@@ -1,6 +1,6 @@
 /** Project-owned PostgreSQL cluster. Uses installed PostgreSQL binaries; never changes a system service.
  * Credentials stay in ignored .local files. Start is repeatable; stop keeps data for review.
- * Node syntax and lifecycle notes: learn/logs/041-foundation.md.
+ * Node syntax and lifecycle notes: learn/F00a.md.
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";

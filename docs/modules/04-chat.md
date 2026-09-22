@@ -45,6 +45,6 @@
 - 限流/预算存储、挑战服务故障时，新请求的模型调用次数为零；停止开关和预算耗尽同样验证。
 - 模拟材料中注入恶意指令，不获得管理员工具或秘密；来源校验拦截不存在或已失效引用。
 
-并发与故障注入先用可计数的模型替身验证；真实供应商只在已批准的小额预算内实测，不以刷真实账单作为压力测试。完成证据记录于 F10 临时评审稿，用户通过后转为教材。
+并发与故障注入先用可计数的模型替身验证；真实供应商只在已批准的小额预算内实测，不以刷真实账单作为压力测试。完成证据记录于 F10 评审稿，同时先交 learn/F10.md 教材，教清防护设计、代码与测试；本人理解后再评审。
 
 参考：[OWASP 资源与拒绝服务防护](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html)、[Turnstile 服务端挑战验证](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)（2026-09-21 核对；后者是候选能力参考，不代表已选厂商）。

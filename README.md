@@ -1,6 +1,6 @@
 # 黄凌波 · 文字、作品与独立实践
 
-以原型 v2.7.1 和文档 v3.6 开始正式开发。当前 F00a 本地工程基础待评审；内容页面、登录和 AI 尚未实现。
+以原型 v2.7.1 和文档 v3.6 开始正式开发。当前 F00a 教材已交付，待本人理解与评审；内容页面、登录和 AI 尚未实现。
 
 只需要从下面四个入口看文档：
 
@@ -27,7 +27,7 @@ pnpm dev
 
 打开 http://127.0.0.1:3000/ 。当前是明确标记的工程启动页，最终内容界面按原型在 F04 实现。`db:local` 仅使用项目 `.local/` 数据和 55439 端口，自动生成被 Git 忽略的本地凭据，不修改系统数据库服务。`pnpm db:stop` 停止数据库并保留数据。
 
-检查：`pnpm check`、`pnpm test:integration`、`pnpm build`。生产预览运行 `pnpm start` 后，另一个终端执行 `pnpm test:smoke`。详细范围与验证见 [F00a 评审稿](docs/reviews/F00a.md)。云端部署试点尚未执行。
+检查：`pnpm check`、`pnpm test:integration`、`pnpm build`。生产预览运行 `pnpm start` 后，另一个终端执行 `pnpm test:smoke`。先读 [F00a 跟做教材](learn/F00a.md)，学会实现后再看 [评审证据](docs/reviews/F00a.md)。云端部署试点尚未执行。
 
 ## 原型本地预览
 

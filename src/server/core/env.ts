@@ -1,6 +1,6 @@
 /** Validates server configuration for Next startup and CLI callers; never returns secrets to a client.
  * Pure parsing has no I/O. Failures report field names only, not Zod values or connection strings.
- * Record/union/inference notes: learn/logs/041-foundation.md.
+ * Record/union/inference notes: learn/F00a.md.
  */
 import { z } from "zod";
 const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
