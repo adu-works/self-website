@@ -1,6 +1,8 @@
 /** Real PostgreSQL checks. Only the project-owned self_test database is allowed; no arbitrary env URL.
  * Migrations run twice to prove replay is safe; transaction rollback is checked with actual SQL.
  */
+import { createSessionService, hashToken } from "../../src/server/auth/session";
+import { createSessionStore } from "../../src/server/auth/session-store";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { Pool } from "pg";
@@ -89,5 +91,130 @@ describe("real database boundary", () => {
     expect(
       (await runtime.query("SELECT id FROM app_private.installation")).rows,
     ).toEqual([{ id: 1 }]);
+  });
+});
+
+/** Uses the same guarded self_test pools above; never a dev or remote database. */
+describe("persistent owner sessions", () => {
+  const subject = "33333333-3333-4333-8333-333333333333";
+  function setup() {
+    let time = new Date("2026-09-22T12:00:00Z");
+    const store = createSessionStore(runtime);
+    const service = createSessionService({
+      store,
+      verifyIdentity: async () => ({ subject }),
+      ownerSubject: subject,
+      origin: "https://example.com",
+      now: () => time,
+    });
+    return {
+      service,
+      store,
+      advance: (value: Date) => {
+        time = value;
+      },
+    };
+  }
+  async function clean(hash: string) {
+    await owner.query("DELETE FROM app_private.sessions WHERE token_hash=$1", [
+      hash,
+    ]);
+  }
+  it("persists digests and revocation across service instances, allowing no runtime identity/expiry edits", async () => {
+    const { service } = setup();
+    const created = await service.create("test-only-proof");
+    const hash = hashToken(created.token);
+    try {
+      const row = (
+        await owner.query(
+          "SELECT * FROM app_private.sessions WHERE token_hash=$1",
+          [hash],
+        )
+      ).rows[0];
+      expect(row.csrf_hash).toBe(hashToken(created.csrfToken));
+      expect(JSON.stringify(row)).not.toContain(created.token);
+      expect(await setup().service.authenticate(created.token)).toEqual({
+        subject,
+      });
+      for (const sql of [
+        "UPDATE app_private.sessions SET expires_at=expires_at + interval '1 minute' WHERE token_hash=$1",
+        "UPDATE app_private.sessions SET subject='44444444-4444-4444-8444-444444444444' WHERE token_hash=$1",
+        "DELETE FROM app_private.sessions WHERE token_hash=$1",
+      ])
+        await expect(runtime.query(sql, [hash])).rejects.toMatchObject({
+          code: "42501",
+        });
+      const request = {
+        token: created.token,
+        csrfToken: created.csrfToken,
+        method: "POST",
+        origin: "https://example.com",
+      };
+      await service.logout(request);
+      // Repeated concurrent storage revocation is idempotent; repeated HTTP logout is F01b.
+      await Promise.all([
+        setup().store.revoke(hash, new Date("2026-09-22T12:00:00Z")),
+        setup().store.revoke(hash, new Date("2026-09-22T12:00:00Z")),
+      ]);
+      await expect(setup().service.authenticate(created.token)).rejects.toThrow(
+        "UNAUTHENTICATED",
+      );
+      const restore = await runtime.query(
+        "UPDATE app_private.sessions SET revoked_at=NULL WHERE token_hash=$1",
+        [hash],
+      );
+      expect(restore.rowCount).toBe(0);
+      expect(
+        (
+          await owner.query(
+            "SELECT revoked_at FROM app_private.sessions WHERE token_hash=$1",
+            [hash],
+          )
+        ).rows[0].revoked_at,
+      ).not.toBeNull();
+    } finally {
+      await clean(hash);
+    }
+  });
+  it("rejects expiry at exact boundary using persisted data", async () => {
+    const { service, advance } = setup();
+    const created = await service.create("test-only-proof");
+    try {
+      advance(created.expiresAt);
+      await expect(service.authenticate(created.token)).rejects.toThrow(
+        "UNAUTHENTICATED",
+      );
+    } finally {
+      await clean(hashToken(created.token));
+    }
+  });
+  it("enforces digest/lifetime constraints and RLS; PUBLIC has no table access", async () => {
+    const { service } = setup();
+    const created = await service.create("test-only-proof");
+    const hash = hashToken(created.token);
+    try {
+      await expect(
+        owner.query(
+          "UPDATE app_private.sessions SET expires_at=created_at WHERE token_hash=$1",
+          [hash],
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
+      await expect(
+        owner.query(
+          "UPDATE app_private.sessions SET csrf_hash='raw-token' WHERE token_hash=$1",
+          [hash],
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
+      const flags = await owner.query(
+        "SELECT relrowsecurity FROM pg_class WHERE oid='app_private.sessions'::regclass",
+      );
+      expect(flags.rows[0].relrowsecurity).toBe(true);
+      const grants = await owner.query(
+        "SELECT 1 FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE c.oid='app_private.sessions'::regclass AND a.grantee=0",
+      );
+      expect(grants.rowCount).toBe(0);
+    } finally {
+      await clean(hash);
+    }
   });
 });

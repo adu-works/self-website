@@ -15,6 +15,20 @@
       "when": 1789989341561,
       "tag": "0001_foundation_access",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790081228828,
+      "tag": "0002_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790081229469,
+      "tag": "0003_session_access",
+      "breakpoints": true
     }
   ]
 }

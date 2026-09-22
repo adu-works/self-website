@@ -1,0 +1,134 @@
+{
+  "id": "1277c63e-2637-44f0-a6ab-a5d563628402",
+  "prevId": "6cc5c2b3-80f8-4c3f-b589-7aafa434ac4f",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "app_private.installation": {
+      "name": "installation",
+      "schema": "app_private",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "smallint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "installation_singleton": {
+          "name": "installation_singleton",
+          "value": "\"app_private\".\"installation\".\"id\" = 1"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "app_private.sessions": {
+      "name": "sessions",
+      "schema": "app_private",
+      "columns": {
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "csrf_hash": {
+          "name": "csrf_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "sessions_expires_idx": {
+          "name": "sessions_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "session_token_hash": {
+          "name": "session_token_hash",
+          "value": "\"app_private\".\"sessions\".\"token_hash\" ~ '^[a-f0-9]{64}$'"
+        },
+        "session_csrf_hash": {
+          "name": "session_csrf_hash",
+          "value": "\"app_private\".\"sessions\".\"csrf_hash\" ~ '^[a-f0-9]{64}$'"
+        },
+        "session_lifetime": {
+          "name": "session_lifetime",
+          "value": "\"app_private\".\"sessions\".\"expires_at\" > \"app_private\".\"sessions\".\"created_at\" AND \"app_private\".\"sessions\".\"expires_at\" <= \"app_private\".\"sessions\".\"created_at\" + interval '1 hour'"
+        },
+        "session_revocation": {
+          "name": "session_revocation",
+          "value": "\"app_private\".\"sessions\".\"revoked_at\" IS NULL OR \"app_private\".\"sessions\".\"revoked_at\" >= \"app_private\".\"sessions\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "app_private": "app_private"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
