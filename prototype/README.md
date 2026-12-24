@@ -1,4 +1,6 @@
-# 当前交互原型 · v2.7.1
+# 当前交互原型 · v2.10.0
+
+2026-11-11 状态更新：用户否定本版视觉，要求重新寻找 Dribbble 参考；现有预览尚未改版，不代表获批设计。
 
 [Sites 私有预览](https://mars-fieldnotes.hlb424559864.chatgpt.site/#/home) · [PRD](../docs/PRD.md) · [验证记录](VALIDATION.md)
 
@@ -20,7 +22,8 @@ node --test prototype/*.test.mjs
 ## 文件在哪里
 
 - `dist/personal.js` / `personal.css`：页面与主视觉；`navigation.mjs`：来源返回。
-- `dist/home-content.mjs` / `home-content.css`：公开最新动态示例、作品卡和滑动书架。
+- `dist/home-content.mjs` / `home-content.css`：公开最新动态示例与作品实际截图。
+- `dist/book-display.mjs` / `book-display.css`：首页抬升书架、书籍页封面流、手机和减少动效降级；[跟做教材](../learn/P01.md)。
 - `dist/gallery.mjs` / `gallery.css`：首页视频画廊，负责滚动、全屏和播放清理。
 - `dist/media/`：原创程序动态样片与封面，非个人实拍，来源见 [素材说明](ASSET-SOURCES.md)。
 - `dist/assembly.mjs` / `assembly.css`：单件作品详情滚动叙事；`case-content.mjs` 定义十二段内容，`project-scene.mjs` 按需编排实际原型页面；手机与减少动效静态呈现。
@@ -34,6 +37,16 @@ v2.7.1：用十二段实际原型页面展示这个个人网站的功能与特�
 
 最多挂载两个相邻章节；展示框不参与交互，模拟问答和提案不会保存或发布。小屏、短窗口、减少动效保留完整文字与入口。正式产品采用共享组件与公开演示数据，不嵌入真实后台。
 
-2026-09-21：Sites 版本 19 发布成功，保持所有者私有。
-- Version：`appgprj_6aaaa09a0d448191800980bb93825787~appgver_7a5cc3205dcc81919abe6c85418f38e8`
-- Deployment：`appgdep_6ab0fbc75fb48191962e19b1edac51cf`
+## v2.8.0 视觉修订
+
+当前原型页面截图替代作品色卡；最新书稿使用统一封面。首页书封抬升并让邻位移开，书籍页选择封面后再阅读。占位不可读；手机/减少动效平面横滑，返回恢复选书与位置。共 11 项逻辑检查，桌面/手机交互验证见 VALIDATION。没有新增运行依赖。
+
+Sites 继续发布到上述同一预览链接，保持所有者私有。发布结果见项目 PLAN；正式应用和 F01b 状态不由原型发布改变。
+
+## v2.9.0 阅读交互
+
+从 `#/article/agent` 体验要点、目录高亮、“问这一节”和折叠参考解答；从页头或 Ctrl/⌘ K 打开搜索，可查文章与书章的具体小节。真实调用未接入，提问只展示本节固定引用；范围与模拟状态始终可见。`reading-tools.mjs/css` 集中负责阅读交互，P02 教材解释修改顺序。沿用 v2.8.0 书架与作品风格，正式实现目标见模块01/04/07。
+
+## v2.10.0 暖色刊物视觉
+
+2026-11-11：根据用户指定的四个参考与补充内容站参考，统一浅杏、陶土与墨绿，调整首屏弧形静物、杂志式文字区、作品配图、书架、小店与阅读工具。`dist/editorial.css` 最后加载，负责共享视觉；`dist/media/editorial-still-life.jpg` 为明确标记的 AI 静物。现有交互保持，未接真实服务；完整跟做见 [P03](../learn/P03.md)。14项逻辑测试与60组路由/尺寸检查通过，具体交互及限制见 VALIDATION。状态：教材保留，本版视觉已被用户否定，正在重新选择参考。

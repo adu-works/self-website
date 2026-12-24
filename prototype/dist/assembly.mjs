@@ -1,7 +1,7 @@
 /** Scroll-driven product tour. Progress is deterministic and reversible.
  * The scene lazily presents actual prototype pages; it never executes real writes.
  * Listeners, iframe contexts and animation frames are released on route exit. */
-import {caseChapters} from './case-content.mjs?v=270';
+import {caseChapters} from './case-content.mjs?v=280';
 const clamp=x=>Math.max(0,Math.min(1,x));
 export const assemblyStops=caseChapters.map((_,i)=>i/(caseChapters.length-1));
 export function assemblyProgress(top,height,viewport){return clamp(-top/Math.max(1,height-viewport))}
@@ -13,7 +13,7 @@ export function mountAssembly(root){
  const media=matchMedia('(max-width:480px), (max-height:420px), (prefers-reduced-motion:reduce)'),events=new AbortController(),sticky=region.querySelector('.assembly-sticky');
  let raf=0,scene=null,loading=false,disposed=false,visible=false,progress=null,last=0,failed=false,paused=false;
  function schedule(){if(!raf&&!disposed)raf=requestAnimationFrame(draw)}
- async function load(){if(scene||loading||disposed)return;loading=true;try{const {createProjectScene}=await import('./project-scene.mjs?v=270');if(!disposed&&!media.matches){scene=createProjectScene(region.querySelector('.assembly-model'));scene.setActive(visible&&!document.hidden&&!paused);schedule()}}catch{failed=true;schedule()}finally{loading=false}}
+ async function load(){if(scene||loading||disposed)return;loading=true;try{const {createProjectScene}=await import('./project-scene.mjs?v=280');if(!disposed&&!media.matches){scene=createProjectScene(region.querySelector('.assembly-model'));scene.setActive(visible&&!document.hidden&&!paused);schedule()}}catch{failed=true;schedule()}finally{loading=false}}
  function draw(now){raf=0;if(disposed)return;const quiet=media.matches||failed;region.classList.toggle('case-quiet',quiet);region.querySelector('.case-fallback-note').hidden=!quiet;
  const target=assemblyProgress(region.getBoundingClientRect().top,region.offsetHeight,sticky.offsetHeight),dt=last?Math.min(.05,(now-last)/1000):.016;last=now;
  progress=progress===null?target:progress+(target-progress)*(1-Math.exp(-dt*15));if(Math.abs(progress-target)<.00005)progress=target;

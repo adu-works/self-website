@@ -1,12 +1,8 @@
-# 从零读懂本项目的 TypeScript
-
-> 教学版 1.0 · 2026-09-22 · 首次覆盖 F00a（实现基线 `2de925c`）。这是一份随功能增长的语法教材；功能实现过程仍看 [F00a](F00a.md)。不假设你会 JavaScript。
-
-目标不是背术语，而是让你看到一段代码，能说出它收什么、按什么顺序执行、返回什么，并能自己修改。每个小节先用最小例子解释，再指向项目中的用法。示例是教学数据，没有真实凭据。
+# TypeScript
 
 ## 怎么学与怎么运行
 
-建议分三次学：第一次读第 1—6 节，学会写一个同步函数；第二次读第 7—11 节，读懂配置校验；第三次读第 12—15 节，读懂异步与页面。遇到项目代码时回来查，不要求先背完整本。
+第一次读第 1—6 节，学会写一个同步函数；第二次读第 7—11 节，读懂配置校验；第三次读第 12—15 节，读懂异步与页面。
 
 先按 [F00a 环境准备](F00a.md#2-准备练习环境与版本参照) 安装好项目依赖。在项目根目录执行：
 
@@ -834,3 +830,156 @@ FormData 按控件 name 收集值；get 可能返回字符串、文件或 null�
 </details>
 
 本节验证（2026-09-22）：5个完整TS示例实际运行并通过strict类型检查；JSX为项目阅读片段，随应用构建与浏览器交互验证，不是独立Node示例。
+
+## 19. P01 原型中的 JavaScript 与浏览器 API
+
+本节配合 [P01](P01.md)。本轮文件是 `.mjs`，写的是 JavaScript 模块，没有 TS 类型或 JSX。浏览器提供 DOM（页面元素对象）、事件和媒体查询；Node 可运行纯函数，却没有 `document`。旧章节继续保留。
+
+先复习第 2–7 节的变量、对象、函数、条件、循环与展开；第 10 节的可选链/模板字符串；第 11 节的模块。新出现的 `%` 是**取余**，`===` 比较值与类型，`? :` 在两个结果中选择一个。下面可在浏览器控制台或 `node` 交互环境运行：
+
+```js
+const count = 3;
+const next = (2 + 1 + count) % count;
+const previous = (0 - 1 + count) % count;
+console.log(next, previous); // 0 2
+function offset(index, active) {
+  let value = (index - active + count) % count;
+  if (value > count / 2) value -= count;
+  return value;
+}
+console.log([0, 1, 2].map(index => offset(index, 0))); // [0, 1, -1]
+```
+
+三个位置从 0 开始编号。加上数量让 -1 先变成2；再取余把3变成0。`value -= count` 等于 `value = value - count`。最后一张移到左边，所以真实示例初始在中央，两张占位在两侧。项目位置：`book-display.mjs` 的 `coverPose()` 与 `select()`。这段公式服务固定三张原型；正式更多数量要额外验证，不要把它当无限数量布局承诺。
+
+### 从页面取值和更新页面
+
+在原型书籍页打开浏览器控制台，执行以下**只读**示例：
+
+```js
+const shelf = document.querySelector('[data-book-display]');
+console.log(shelf.dataset.active); // 初次进入通常为字符串 "0"；历史恢复时可能不同
+console.log(Number(shelf.dataset.active)); // 转成数字
+const covers = [...shelf.querySelectorAll('.shelf-item')];
+console.log(covers.length); // 3
+```
+
+`querySelector` 找第一个匹配元素，找不到返回 `null`；`.shelf-item` 找 class，`[data-book-display]` 找属性。`querySelectorAll` 返回元素集合，`[...]` 展开为数组，才能方便调用 `map` 等方法。HTML 的 `data-active="0"` 对应 `dataset.active`，属性是字符串，计算前需转换。
+
+更新动作分别是 `el.classList.toggle('is-active', true)`（加/删 class）、`el.style.setProperty('--nudge', '16px')`（写 CSS 自定义属性）、`el.setAttribute('aria-pressed', 'true')`（给辅助技术状态）、`el.textContent = '2 / 3'`（替换纯文字）。它们是 DOM API，不是 TypeScript 类型能力。项目的 `markActive()` 用这些 API 让同一个 `active` 同步控制视觉、文字与可访问状态。
+
+### 监听、清理、可选值
+
+```js
+const controller = new AbortController();
+const options = { signal: controller.signal };
+let countClicks = 0;
+function countClick() { countClicks += 1; console.log(countClicks); }
+document.addEventListener('click', countClick, options);
+// 此时点击页面会打印 1、2……；做完练习一定执行下一行。
+controller.abort();
+```
+
+`addEventListener` 让浏览器在动作发生时调用函数。`AbortController` 把这一组监听登记在同一份 signal 上；`abort()` 撤销监听，避免离开页面后旧逻辑继续运行。函数名不加括号表示“交给浏览器以后调用”；`countClick()` 则是“立刻调用”。本项目路由替换 DOM 前执行 `homeCleanup()`，它最终调用 `abort()` 和 `cancelAnimationFrame()`。
+
+`remembered?.active` 表示 remembered 不存在时返回 undefined，避免直接读取属性出错；`{ scroll = true } = {}` 是参数解构与缺省值，允许 `select(1)` 和 `select(1, {scroll:false})` 两种调用。`{...options, passive:true}` 复制原 options 再补一项，表示滚动监听不会阻止默认滚动。
+
+### 浏览器测量与动效偏好
+
+- `matchMedia('(prefers-reduced-motion: reduce)').matches` 得到布尔值；CSS 也必须写同样的媒体规则，才能连阴影变换和过渡一起停止。
+- `scrollLeft` 是容器横向位置；`clientWidth` 是可视宽，`scrollWidth` 是全部内容宽；`offsetLeft/offsetWidth` 测量布局位置/宽度。这里用相对定位的 track 作为定位父元素，避免算到整页坐标。
+- `scrollTo({left, behavior:'smooth'})` 滚动**这个容器**，减少动效用 `instant`。不要替换为可能连页面一起移动的 `scrollIntoView()`。
+- `requestAnimationFrame(callback)` 将更新安排在浏览器下一帧；返回编号可供 `cancelAnimationFrame(id)` 取消。本项目仅合并滚动事件，没有每帧永久跑的书架动画。
+
+常见错误：在 Node 里读 document 会报未定义；把 dataset 的 "2" 与1直接相加得到 "21"；只停止 JS 但保留 CSS transition 仍会动；离页忘记清理导致监听累积。
+
+练习：不用改网站，在第一段例子里算 `offset(1,2)`，再把 `count` 改为1观察唯一位置。参考结果：-1；唯一位置 offset(0,0) 为0。单本原型的控件/文案并未因此自动适配，逻辑公式与完整产品是两层验收。
+
+## 20. P02：数组检索、展开与事件冒泡
+
+本轮是 JavaScript，新增用法主要是数组组合和 DOM 行为，不是 TS 类型或 React。先复习第6节回调与第19节浏览器API，再跟做 [P02](P02.md)。
+
+下面整段可粘到 Node 或浏览器控制台运行：
+
+```js
+const query = ' Agent   工具 ';
+const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+console.log(terms); // ['agent', '工具']
+const rows = [
+  { title: 'Agent 工具', text: '权限检查' },
+  { title: '阅读', text: '一本公开书稿' }
+];
+const found = rows.filter(row => terms.every(term =>
+  `${row.title} ${row.text}`.toLowerCase().includes(term)
+));
+console.log(found.length); // 1
+const score = terms.reduce((total, term) =>
+  total + (rows[0].title.toLowerCase().includes(term) ? 3 : 0), 0);
+console.log(score); // 6
+const chapters = [{ sections: ['引言', '正文'] }, { sections: ['练习'] }];
+console.log(chapters.flatMap(chapter => chapter.sections)); // ['引言', '正文', '练习']
+console.log(chapters.at(-1).sections[0]); // '练习'
+```
+
+- `/\s+/` 是正则：一个或多个空白；split 以它为分隔拆字符串，filter(Boolean) 去掉空字符串。不是中文分词。
+- every 要求每一个词都满足条件；includes 判断是否包含。这里统一转小写才让 Agent 与 agent 相同。
+- reduce 的第二个参数0是初始总分；回调返回下一轮累计值。`条件 ? 3 : 0` 是条件表达式：标题含这个词加3，否则加0。
+- flatMap 先 map，再拍平一层。适合“每本书有几个章节→全部章节”；不会自动拍平任意深度。
+- at(-1) 读最后一项；空数组返回 undefined。项目高亮逻辑随后用 `|| sections[0]` 处理尚无标题越过阅读线的情况。
+
+项目位置：reading-tools.mjs 的 searchEntries/highlight，以及 personal.js 的 readingEntries。sort 的比较函数返回负数表示a在前，正数表示b在前；本项目在新建的数组上排序，避免修改原始内容顺序。
+
+### HTML 与浏览器负责的部分
+
+`<details><summary>展开参考思路</summary><p>参考答案</p></details>` 是原生可折叠区域；open 属性存在时展开，没有时折叠。它不是 JS 函数，不需要自己写点击处理器。P02 的练习区使用这一结构。
+
+`event.preventDefault()` 取消当前动作的默认行为，例如链接跳转或表单刷新；`event.stopPropagation()` 阻止事件继续冒泡到父级监听。两者不相同。本项目搜索结果既有自己的go逻辑，外层又有通用内部链接处理器，所以结果点击需要两者，避免重复导航。
+
+`dialog.showModal()` 是浏览器API；`close()` 关弹窗，`cancel` 通常对应Esc。元素的 `isConnected` 告诉我们它是否仍在文档里，防止把焦点交回被路由删除的按钮。这些不是TS语言特性。
+
+练习：将第一条 rows.title 改成“工具”，但在 text 加上“Agent 权限检查”，found.length 和标题得分分别多少？参考：1和3。因为匹配看标题+正文，而得分只看标题。
+
+
+## 21. P03中的 HTML属性与 dataset
+
+本节只补充本轮真实使用的 HTML/DOM 知识，没有新增 TypeScript 类型。模板字符串、函数调用、赋值与字符串先读第1/4/10节；CSS 的变量、选择器和媒体查询在 [P03](P03.md) 分步讲解。
+
+### 一个能直接执行的小例子
+
+打开本地原型，在浏览器开发者工具的 Console 执行（不是在 Node 终端）：
+
+```js
+{
+  const preview = document.createElement('main');
+  const page = 'books';
+  preview.dataset.page = page;
+  console.log(preview.getAttribute('data-page'));
+  console.log(preview.outerHTML);
+}
+```
+
+预期两行输出：
+
+```text
+books
+<main data-page="books"></main>
+```
+
+外面的 `{}` 建立一个独立作用域，便于重复练习；`const` 声明变量；`document` 是浏览器提供的页面对象；`createElement('main')` 创建尚未放入页面的元素。`preview.dataset` 是浏览器把 HTML `data-*` 属性映射成的对象，`page` 对应 `data-page`。赋值右边的 `page` 是字符串变量，左边的 `.page` 是属性名。`getAttribute` 读取属性，`outerHTML` 返回这个元素连同标签的字符串表示。
+
+真实位置：`prototype/dist/personal.js` 的 `render()` 在路由解析后执行 `main.dataset.page = page`，例如书籍列表为 `books`、书章为 `book`。这只是 DOM 标记，不是路由状态管理、数据库字段或授权判断；浏览器中的属性可被访客修改，不能拿它决定写权限。
+
+### HTML中的属性与 CSS 选择器
+
+`<figure class="hero-still">`：`figure` 是标签名，`class` 是属性，双引号包住属性值。CSS 的 `.hero-still` 匹配这个类；`[data-page="books"]` 匹配对应数据属性。点号是 CSS 类选择器的语法，与 JS 中访问对象属性的点号不是同一种语言规则。
+
+`<img src="media/editorial-still-life.jpg" alt="AI 生成的静物示意">`：`src` 指向相对文件地址，`alt` 是替代文字；图片不是 HTML 背景。`<figcaption>` 为图像提供可见说明。图片存在不代表其内容是真实个人经历，描述必须与来源一致。
+
+### 常见错误与练习
+
+- 在 Node 执行上例提示 `document is not defined`：换到浏览器 Console；Node 没有网页 DOM。
+- 写成 `preview.dataset.page = books`：没有引号的 books 会被当成变量名；它若未声明就报错。
+- 把 `data-page` 放在 CSS 里当 `.data-page`：点号选的是 class，不是属性；用 `[data-page="books"]`。
+- 把数字赋给 dataset 后期待它仍是数字：HTML 属性值是字符串，需要时显式转换并校验。
+
+练习：把 page 改为 `article`，并添加 `preview.dataset.previewMode = 'demo'`。参考结果为 `<main data-page="article" data-preview-mode="demo"></main>`，驼峰属性名映射为带连字符的 HTML 属性。元素尚未 append 到页面，所以练习不会修改当前网站界面。

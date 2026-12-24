@@ -5,7 +5,7 @@ export const caseChapters=[
  {label:'认识作者',en:'A CLEAR FIRST IMPRESSION',title:'先认识我，\n再看看最近。',text:'固定的自述留下来时的路。右侧同一张卡片，承接文章、作品、书籍与商品的最新更新。',route:'home',focus:'.hero',detail:'.feature',tone:'cream',mode:'split'},
  {label:'长文阅读',en:'ROOM FOR THOUGHT',title:'把注意力，\n还给文字。',text:'正文、引言和目录各有位置。读到哪里、还想看什么，始终有清楚的方向。',route:'article/small',focus:'.detail-grid',detail:'.toc',tone:'paper',mode:'reading'},
  {label:'专题路径',en:'ONE IDEA LEADS TO ANOTHER',title:'读完一篇，\n还有一条路。',text:'把有关联的文章组织成专题，从一个具体问题，走向一次完整实践。',route:'series/independent',focus:'.page-head',tone:'clay',mode:'path'},
- {label:'独立书籍',en:'IDEAS WITH A SPINE',title:'有些想法，\n值得写成一本书。',text:'独立书架、完整目录与连续阅读。一本书有自己的空间，也与网站里的实践相连。',route:'books',focus:'.book-shelf',detail:'.book-title-panel',tone:'sage',mode:'book'},
+ {label:'独立书籍',en:'IDEAS WITH A SPINE',title:'有些想法，\n值得写成一本书。',text:'独立书架、完整目录与连续阅读。一本书有自己的空间，也与网站里的实践相连。',route:'books',focus:'.book-shelf',detail:'.is-active .book-object',tone:'sage',mode:'book'},
  {label:'开放协作',en:'READ. TRACE. CONTRIBUTE.',title:'看见文字，\n也看见它的来处。',text:'章节标题旁直接查看源文件，或前往 GitHub 提议修改。阅读与协作之间，只隔一个入口。',route:'book/independent-site/chapter1',focus:'.book-reader',detail:'.chapter-actions',tone:'paper',mode:'source'},
  {label:'作品呈现',en:'SHOW THE WORK',title:'作品自己说话。',text:'每一个项目都值得讲清：解决什么问题，如何使用，哪些细节经过了取舍。你正在看的，就是其中一件。',route:'projects',focus:'.project-collection',tone:'ink',mode:'work'},
  {label:'生活影像',en:'BEYOND THE SCREEN',title:'屏幕之外，\n生活还在发生。',text:'横向错落的影像画廊，点开后进入全屏。这里展示的是程序样片，未来换成自己的生活记录。',route:'home/overview/section-life',focus:'.visual-archive',tone:'ink',mode:'film'},

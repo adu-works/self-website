@@ -3,7 +3,7 @@
  * Child frames have no pointer/keyboard access: parent links open the real feature.
  * Mock presets only fill existing simulation forms; no confirm/save action is used.
  */
-import {caseChapters} from './case-content.mjs?v=270';
+import {caseChapters} from './case-content.mjs?v=280';
 export function createProjectScene(host){
  const mounted=new Map();let active=true,disposed=false;
  function createFrame(chapter,component=false){
@@ -14,7 +14,7 @@ export function createProjectScene(host){
    const style=doc.createElement('style');style.textContent='html{scroll-behavior:auto!important}body{overflow:hidden!important}.preview-note,body>header,body>footer{display:none!important}.wrap{padding-top:36px!important}*{animation-duration:0s!important;transition-duration:0s!important}';doc.head.append(style);
    if(chapter.preset==='chat'){const input=doc.querySelector('#chat-form textarea');input.value='个人项目应该如何开始？';input.dispatchEvent(new win.Event('input',{bubbles:true}));doc.querySelector('#chat-form').requestSubmit()}
    if(chapter.preset==='agent'){doc.querySelector('[data-admin-tab="content"]').click();const input=doc.querySelector('#draft-input');input.value='把个人项目的实践整理成文章草稿，列出问题、行动与依据。';input.dispatchEvent(new win.Event('input',{bubbles:true}));doc.querySelector('#draft-form').requestSubmit()}
-   if(component){const target=doc.querySelector(chapter.detail);if(target){const clone=target.cloneNode(true);doc.body.replaceChildren(clone);doc.body.style.cssText='margin:0;padding:36px;background:#f5f4ec;min-height:100%;';clone.style.cssText+=';margin:0;position:static;max-width:100%;width:auto;height:auto;min-height:0;overflow:visible;';win.scrollTo(0,0);}}
+   if(component){const target=doc.querySelector(chapter.detail);if(target){const clone=target.cloneNode(true);doc.body.replaceChildren(clone);doc.body.style.cssText='margin:0;padding:36px;background:#f5f4ec;min-height:100%;';clone.style.cssText+=';margin:0;position:static;max-width:100%;width:auto;height:auto;min-height:0;overflow:visible;';if(clone.matches('.book-object'))clone.style.cssText+='width:240px;height:333.333px;transform:scale(2);transform-origin:top left;';win.scrollTo(0,0);}}
    else{const target=doc.querySelector(chapter.focus);if(target)win.scrollTo(0,Math.max(0,target.getBoundingClientRect().top+win.scrollY-32))}
    // Child preview must not take keyboard focus from the parent chapter controls.
    doc.activeElement?.blur();doc.querySelectorAll('a,button,input,textarea,select').forEach(el=>el.tabIndex=-1);
